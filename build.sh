@@ -52,6 +52,13 @@ if [ -n "$AAPT2" ] && [ -n "$ZIPALIGN" ]; then
   (cd build && zip -q -j unaligned.apk dex/classes.dex)
   "$ZIPALIGN" -f -p 4 build/unaligned.apk build/aligned.apk
 
+  if [ ! -f build/keyroll.jks ]; then
+    echo "  generating debug keystore"
+    keytool -genkeypair -keystore build/keyroll.jks -alias keyroll -keyalg RSA \
+      -keysize 2048 -validity 10950 -storepass keyroll2024 -keypass keyroll2024 \
+      -dname "CN=KeyRoll, OU=Lab, O=KeyRoll, L=Earth, C=CN" >/dev/null 2>&1
+  fi
+
   echo "[5/5] apksigner (v1+v2+v3)"
   java -jar "$BT/lib/apksigner.jar" sign \
     --ks build/keyroll.jks --ks-key-alias keyroll \
