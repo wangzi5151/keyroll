@@ -386,26 +386,82 @@ def framework_ids(android_jar: str, wanted: dict):
 
 # ----------------------------------------------------------------- apk assembly
 
+def _align_extra(base: int, align: int) -> bytes:
+    """Build a padding extra-field so that base+len(extra) is a multiple of align."""
+    for extra_len in range(4, 4 + align):
+        if (base + extra_len) % align == 0:
+            return struct.pack('<HH', 0xD935, extra_len - 4) + b'\x00' * (extra_len - 4)
+    return b''
+
+
+def write_zip(path: str, entries):
+    """
+    entries: list of (name, bytes, method) where method is 0 (store) or 8 (deflate),
+    and name may be prefixed with 'align4:' to request 4-byte alignment of the data.
+    Android 11+ requires resources.arsc to be stored uncompressed AND 4-byte aligned.
+    """
+    import binascii
+    import time
+    import zlib
+
+    now = time.localtime()
+    dos_time = (now.tm_hour << 11) | (now.tm_min << 5) | (now.tm_sec // 2)
+    dos_date = ((now.tm_year - 1980) << 9) | (now.tm_mon << 5) | now.tm_mday
+
+    out = bytearray()
+    central = bytearray()
+
+    for item in entries:
+        name, data, method = item
+        align = 0
+        if name.startswith('align4:'):
+            align = 4
+            name = name[len('align4:'):]
+        raw = data
+        if method == 8:
+            comp = zlib.compressobj(9, zlib.DEFLATED, -15)
+            raw = comp.compress(data) + comp.flush()
+        crc = binascii.crc32(data) & 0xFFFFFFFF
+        nb = name.encode('utf-8')
+        base = len(out) + 30 + len(nb)
+        extra = _align_extra(base, align) if align else b''
+        offset = len(out)
+
+        out += struct.pack('<IHHHHHIIIHH', 0x04034B50, 20, 0, method,
+                           dos_time, dos_date, crc, len(raw), len(data),
+                           len(nb), len(extra))
+        out += nb + extra + raw
+
+        central += struct.pack('<IHHHHHHIIIHHHHHII', 0x02014B50, 20, 20, 0, method,
+                               dos_time, dos_date, crc, len(raw), len(data),
+                               len(nb), 0, 0, 0, 0, 0o600 << 16, offset)
+        central += nb
+
+    cd_offset = len(out)
+    out += central
+    out += struct.pack('<IHHHHIIH', 0x06054B50, 0, 0, len(entries), len(entries),
+                       len(central), cd_offset, 0)
+
+    with open(path, 'wb') as f:
+        f.write(out)
+    return path
+
+
 def build_apk(out_apk: str, manifest_bytes: bytes, arsc_bytes: bytes,
               dex: str, res_files: dict, extra: dict = None):
-    with zipfile.ZipFile(out_apk, 'w') as z:
-        def add(name, data, compress=True):
-            zi = zipfile.ZipInfo(name, date_time=(2024, 1, 1, 0, 0, 0))
-            zi.compress_type = zipfile.ZIP_DEFLATED if compress else zipfile.ZIP_STORED
-            zi.external_attr = 0o600 << 16
-            z.writestr(zi, data)
-
-        add('AndroidManifest.xml', manifest_bytes)
-        add('resources.arsc', arsc_bytes)
-        for name, path in res_files.items():
-            with open(path, 'rb') as f:
-                add(name, f.read())
-        with open(dex, 'rb') as f:
-            add('classes.dex', f.read())
-        for name, path in (extra or {}).items():
-            with open(path, 'rb') as f:
-                add(name, f.read())
-    return out_apk
+    entries = [('AndroidManifest.xml', manifest_bytes, 0)]
+    if arsc_bytes is not None:
+        # stored + 4-byte aligned: required by Android 11+ for targetSdk >= 30
+        entries.append(('align4:resources.arsc', arsc_bytes, 0))
+    for name, path in res_files.items():
+        with open(path, 'rb') as f:
+            entries.append((name, f.read(), 8))
+    with open(dex, 'rb') as f:
+        entries.append(('classes.dex', f.read(), 8))
+    for name, path in (extra or {}).items():
+        with open(path, 'rb') as f:
+            entries.append((name, f.read(), 8))
+    return write_zip(out_apk, entries)
 
 
 def sign(apk: str, keystore: str, alias: str, storepass: str,
@@ -413,7 +469,7 @@ def sign(apk: str, keystore: str, alias: str, storepass: str,
     cmd = ['java', '-jar', apksigner_jar, 'sign',
            '--ks', keystore, '--ks-key-alias', alias,
            '--ks-pass', 'pass:' + storepass, '--key-pass', 'pass:' + storepass,
-           '--v1-signing-enabled', 'true', '--v2-signing-enabled', 'true',
+           '--v1-signing-enabled', 'false', '--v2-signing-enabled', 'true',
            '--v3-signing-enabled', 'true']
     if out:
         cmd += ['--out', out]

@@ -61,11 +61,13 @@ app/src/main/java/io/keyroll/app/
 
 ## 构建
 
-**不需要 aapt2，也不需要 Gradle。** 构建链是：
+**不需要 Gradle，也不需要 Android Studio。** 构建链是：
 
 ```
-javac → d8(纯 Java) → 自研 AXML/ARSC 生成器(tools/apkbuild.py) → apksigner(纯 Java)
+javac → d8(纯 Java) → aapt2(资源) → zip 加 dex → zipalign -p 4 → apksigner(v1+v2+v3)
 ```
+
+没有 aapt2 时自动退回纯 Python 打包器（`tools/apkbuild.py`，自己生成 AXML + resources.arsc）。
 
 ```bash
 export ANDROID_SDK_ROOT=/path/to/android-sdk   # 需要 platforms/android-34 + build-tools/34.0.0
@@ -73,7 +75,15 @@ export ANDROID_SDK_ROOT=/path/to/android-sdk   # 需要 platforms/android-34 + b
 # → build/keyroll-signed.apk
 ```
 
-`tools/apkbuild.py` 直接生成二进制 `AndroidManifest.xml`（AXML）和 `resources.arsc`，并内置一个 ARSC **读取器**（用来从 `android.jar` 里反查框架资源 ID，比如主题 `0x0103022e`）。因此这条链在 x86_64 和 aarch64 上都能跑，不依赖 Google 的 x86 二进制。
+arm64 主机上 aapt2 跑不起来（官方 build-tools 是 x86_64 ELF），用
+[lzhiyong/android-sdk-tools](https://github.com/lzhiyong/android-sdk-tools) 的静态 aarch64 构建即可。
+
+`tools/apkbuild.py` 是兜底方案：直接生成二进制 `AndroidManifest.xml`（AXML）和 `resources.arsc`，并内置一个
+ARSC **读取器**（从 `android.jar` 反查框架资源 ID，比如主题 `0x0103022e`；支持 Android 14 框架表的 sparse 压缩编码）。
+
+> 这个兜底方案曾经害我翻车：手搓的 `resources.arsc` 能让 `apkanalyzer` 和自写校验器全票通过，
+> 真机却报 `packageInfo is null`。资源表这种格式，**"看起来对"和"系统认"是两件事**。
+> 现在默认走 aapt2，并且构建末尾必跑 `tools/validate_apk.py`（按 PackageParser 规则重查）。
 
 细节见 [docs/BUILD.md](docs/BUILD.md)。
 

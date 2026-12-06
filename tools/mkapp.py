@@ -14,7 +14,7 @@ THEME_NO_BAR = 0x0103022e          # android:style/Theme.Material.NoActionBar
 MIPMAP_ICON = 0x7F010000           # our R.mipmap.ic_launcher
 
 
-def manifest():
+def manifest(pkg=PKG, with_icon=True):
     ns = 'android'
     root = A.E('manifest', [
         (ns, 'versionCode', ('int', 1)),
@@ -48,7 +48,9 @@ def manifest():
         ]),
     ])
     # package attribute must be the first plain attribute of <manifest>
-    root.attrs.insert(0, (None, 'package', ('str', PKG)))
+    root.attrs.insert(0, (None, 'package', ('str', pkg)))
+    if not with_icon:
+        root.children[1].attrs = [a for a in root.children[1].attrs if a[1] != 'icon']
     return root
 
 
@@ -60,14 +62,20 @@ def main():
     ap.add_argument('--keystore', default='build/keyroll.jks')
     ap.add_argument('--alias', default='keyroll')
     ap.add_argument('--storepass', default='keyroll2024')
+    ap.add_argument('--pkg', default=PKG)
+    ap.add_argument('--no-res', action='store_true')
     a = ap.parse_args()
 
     os.chdir(ROOT)
-    res = {'mipmap': {'ic_launcher': ('file', 'res/mipmap/ic_launcher.png')}}
-    arsc = A.build_arsc(PKG, res)
-    mf = A.axml(manifest())
-    A.build_apk(a.out, mf, arsc, a.dex,
-                {'res/mipmap/ic_launcher.png': 'res/mipmap/ic_launcher.png'})
+    if a.no_res:
+        mf = A.axml(manifest(a.pkg, with_icon=False))
+        A.build_apk(a.out, mf, None, a.dex, {})
+    else:
+        res = {'mipmap': {'ic_launcher': ('file', 'res/mipmap/ic_launcher.png')}}
+        arsc = A.build_arsc(a.pkg, res)
+        mf = A.axml(manifest(a.pkg, with_icon=True))
+        A.build_apk(a.out, mf, arsc, a.dex,
+                    {'res/mipmap/ic_launcher.png': 'res/mipmap/ic_launcher.png'})
     print('built', a.out, os.path.getsize(a.out), 'bytes')
 
     if a.sign:
