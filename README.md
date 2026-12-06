@@ -91,7 +91,9 @@ ARSC **读取器**（从 `android.jar` 反查框架资源 ID，比如主题 `0x0
 
 ```bash
 # 核心逻辑（加解密往返、错误口令、防篡改、时效锁、PBKDF2 标准向量）
-javac -d build/jvm $(find app/src/main/java/io/keyroll/app/core -name '*.java') tools/jvm/TestCore.java
+javac -d build/jvm \
+  app/src/main/java/io/keyroll/app/core/{Kdf,RollEngine,Vault,QrCode}.java \
+  tools/jvm/TestCore.java
 java -cp build/jvm TestCore
 
 # QR 独立校验：重新推函数图形、BCH 校验格式位、解交织、Reed-Solomon 伴随式

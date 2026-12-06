@@ -31,7 +31,11 @@ jobs:
         run: |
           mkdir -p build/jvm
           javac -encoding UTF-8 -d build/jvm \
-            $(find app/src/main/java/io/keyroll/app/core -name '*.java') tools/jvm/TestCore.java
+            app/src/main/java/io/keyroll/app/core/Kdf.java \
+            app/src/main/java/io/keyroll/app/core/RollEngine.java \
+            app/src/main/java/io/keyroll/app/core/Vault.java \
+            app/src/main/java/io/keyroll/app/core/QrCode.java \
+            tools/jvm/TestCore.java
           java -cp build/jvm TestCore
 
       - name: QR spec verification
