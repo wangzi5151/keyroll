@@ -27,6 +27,9 @@ jobs:
             "platforms;android-34" "build-tools;34.0.0" > /dev/null
           echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
 
+      - name: Python deps (icon generator)
+        run: python3 -m pip install --quiet pillow
+
       - name: Unit tests (pure JVM core)
         run: |
           mkdir -p build/jvm

@@ -35,7 +35,11 @@ echo "[2/5] d8"
   $(find build/classes -name '*.class')
 
 echo "[3/5] icon"
-python3 tools/mkicon.py res/mipmap/ic_launcher.png
+if python3 -c "import PIL" >/dev/null 2>&1; then
+  python3 tools/mkicon.py res/mipmap/ic_launcher.png
+else
+  echo "  PIL unavailable - using the committed res/mipmap/ic_launcher.png"
+fi
 
 if [ -n "$AAPT2" ] && [ -n "$ZIPALIGN" ]; then
   echo "[4/5] aapt2 (canonical resources): $AAPT2"
