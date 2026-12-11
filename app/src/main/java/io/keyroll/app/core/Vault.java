@@ -89,6 +89,9 @@ public final class Vault {
         }
 
         byte[] nameBytes = name.getBytes(StandardCharsets.UTF_8);
+        if (nameBytes.length > 0xFFFF) {
+            throw new IllegalArgumentException("文件名过长（> 65535 字节），容器头存不下");
+        }
         ByteArrayOutputStream h = new ByteArrayOutputStream();
         try {
             h.write(MAGIC.getBytes(StandardCharsets.US_ASCII));
@@ -138,6 +141,9 @@ public final class Vault {
         System.arraycopy(blob, headerLen, tag, 0, 32);
         int ctLen = blob.length - headerLen - 32;
         if (ctLen < 0) throw new VaultException(E_CORRUPT, "容器被截断 / truncated container");
+        if (ctLen != m.payloadLen) {
+            throw new VaultException(E_CORRUPT, "载荷长度与头部记录不符 / payload length mismatch");
+        }
         byte[] ct = new byte[ctLen];
         System.arraycopy(blob, headerLen + 32, ct, 0, ctLen);
 
@@ -151,7 +157,8 @@ public final class Vault {
 
         byte[] expect = Kdf.hmac(wk, header, ct);
         if (!Kdf.ctEquals(expect, tag)) {
-            // distinguish wrong passphrase from corruption with a cheap structural check
+            // HMAC 验不过分不清是口令错还是内容被改：统一报 E_BADPASS，
+            // 载荷长度、魔数、截断这类结构问题在上面已先用 E_CORRUPT 拦下。
             throw new VaultException(E_BADPASS, "口令或实时密钥不匹配 / key mismatch");
         }
 
@@ -188,7 +195,7 @@ public final class Vault {
         m.ttl = readLong(blob, 32);
         m.timeLocked = (blob[9] & 0x02) != 0;
         int nameLen = ((blob[72] & 0xFF) << 8) | (blob[73] & 0xFF);
-        if (nameLen < 0 || 74 + nameLen + 8 > blob.length) throw new VaultException(E_CORRUPT, "头部损坏");
+        if (nameLen < 0 || 74 + nameLen + 8 + 32 > blob.length) throw new VaultException(E_CORRUPT, "头部损坏");
         m.name = new String(blob, 74, nameLen, StandardCharsets.UTF_8);
         m.nameBytesLen = nameLen;
         m.payloadLen = readLong(blob, 74 + nameLen);
