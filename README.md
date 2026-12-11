@@ -8,6 +8,8 @@
 </p>
 
 <p align="center">
+  <img alt="build" src="https://github.com/wangzi5151/keyroll/actions/workflows/build.yml/badge.svg">
+  <img alt="release" src="https://img.shields.io/github/v/release/wangzi5151/keyroll">
   <img alt="platform" src="https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-00E5FF?style=flat-square">
   <img alt="size" src="https://img.shields.io/badge/APK-100%20KB-FF2D95?style=flat-square">
   <img alt="deps" src="https://img.shields.io/badge/dependencies-zero-8B5CFF?style=flat-square">
@@ -100,7 +102,7 @@ java -cp build/jvm TestCore
 python3 tools/qrcheck.py
 ```
 
-`TestCore` 当前 11/11 通过；`qrcheck` 输出 `QR VERDICT: VALID`（伴随式全零 + 载荷回读一致）。
+`TestCore` 当前 16/16 通过；`qrcheck` 输出 `QR VERDICT: VALID`（伴随式全零 + 载荷回读一致）。
 
 ## 限制（写清楚，别踩坑）
 

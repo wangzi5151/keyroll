@@ -1,7 +1,6 @@
 package io.keyroll.app.core;
 
 import java.security.MessageDigest;
-import java.util.Random;
 
 /**
  * The rolling key engine.
@@ -51,10 +50,6 @@ public final class RollEngine {
     public static String windowCode(byte[] wk, long window) {
         byte[] h = Kdf.sha256(wk, new byte[]{0x05}, Kdf.u64(window));
         return Kdf.base32(h, 26);
-    }
-
-    public static void random(byte[] dst) {
-        new Random().nextBytes(dst);           // reseeded seed source; replaced in Activity with SecureRandom
     }
 
     /** Chained (rolling) keystream: each block depends on the previous digest. */

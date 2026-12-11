@@ -61,6 +61,46 @@ public class TestCore {
             check("tamper rejected (code " + e.code + ")", e.code == Vault.E_BADPASS || e.code == Vault.E_CORRUPT);
         }
 
+        // ---------- truncated container: tag missing -> E_CORRUPT, not a crash ----------
+        // 空载荷容器只有 header + 32 字节 tag，截掉 10 字节后 tag 不完整。
+        byte[] emptyBlob = Vault.encrypt(new byte[0], "empty.txt", pw, 0, now, null);
+        check("empty file roundtrip", Vault.decrypt(emptyBlob, pw, now, null, null).length == 0);
+        byte[] cutEmpty = Arrays.copyOf(emptyBlob, emptyBlob.length - 10);
+        try {
+            Vault.decrypt(cutEmpty, pw, now, null, null);
+            check("truncated tag rejected", false);
+        } catch (Vault.VaultException e) {
+            check("truncated tag rejected (code " + e.code + ")", e.code == Vault.E_CORRUPT);
+        }
+
+        // ---------- truncated payload: length in header no longer matches ----------
+        byte[] cut = Arrays.copyOf(blob, blob.length - 10);
+        try {
+            Vault.decrypt(cut, pw, now, null, null);
+            check("truncated payload rejected", false);
+        } catch (Vault.VaultException e) {
+            check("truncated payload rejected (code " + e.code + ")", e.code == Vault.E_CORRUPT);
+        }
+
+        // ---------- trailing garbage after ciphertext -> E_CORRUPT ----------
+        byte[] padded = Arrays.copyOf(blob, blob.length + 7);
+        try {
+            Vault.decrypt(padded, pw, now, null, null);
+            check("trailing garbage rejected", false);
+        } catch (Vault.VaultException e) {
+            check("trailing garbage rejected (code " + e.code + ")", e.code == Vault.E_CORRUPT);
+        }
+
+        // ---------- overlong file name (> 65535 bytes) refused at encrypt time ----------
+        char[] big = new char[70000];
+        Arrays.fill(big, 'a');
+        try {
+            Vault.encrypt(plain, new String(big), pw, 0, now, null);
+            check("overlong name refused", false);
+        } catch (IllegalArgumentException e) {
+            check("overlong name refused", true);
+        }
+
         // ---------- time lock ----------
         byte[] locked = Vault.encrypt("时效密钥".getBytes(StandardCharsets.UTF_8), "lock.txt", pw, 60, now, null);
         check("locked file opens inside window",
